@@ -1,63 +1,34 @@
-import UIKit
+import SwiftUI
 
-final class ShimmerView: UIView {
-    private let gradientLayer = CAGradientLayer()
-    private var isAnimating = false
+struct ShimmerView: View {
+    var cornerRadius: CGFloat = 8
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        setupGradient()
-    }
+    @State private var phase: CGFloat = -1
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        setupGradient()
-    }
+    var body: some View {
+        GeometryReader { geometry in
+            let width = max(geometry.size.width, 1)
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        gradientLayer.frame = bounds
-    }
-
-    private func setupGradient() {
-        clipsToBounds = true
-        backgroundColor = .secondarySystemFill
-        gradientLayer.startPoint = CGPoint(x: 0.0, y: 0.5)
-        gradientLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
-        gradientLayer.locations = [0.0, 0.5, 1.0]
-        updateGradientColors()
-        layer.addSublayer(gradientLayer)
-
-        if #available(iOS 17.0, *) {
-            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
-                self.updateGradientColors()
+            Color(.secondarySystemFill)
+                .overlay(
+                    LinearGradient(
+                        colors: [
+                            Color(.secondarySystemFill),
+                            Color(.tertiarySystemBackground),
+                            Color(.secondarySystemFill)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: width * 1.5)
+                    .offset(x: phase * width * 1.5)
+                )
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .onAppear {
+            withAnimation(.linear(duration: 1.25).repeatForever(autoreverses: false)) {
+                phase = 1
             }
         }
-    }
-
-    private func updateGradientColors() {
-        let baseColor = UIColor.secondarySystemFill.resolvedColor(with: traitCollection).cgColor
-        let highlightColor = UIColor.tertiarySystemBackground.resolvedColor(with: traitCollection).cgColor
-        gradientLayer.colors = [baseColor, highlightColor, baseColor]
-    }
-
-    func startShimmer() {
-        guard !isAnimating else { return }
-        isAnimating = true
-        isHidden = false
-
-        let animation = CABasicAnimation(keyPath: "locations")
-        animation.fromValue = [-1.0, -0.5, 0.0]
-        animation.toValue = [1.0, 1.5, 2.0]
-        animation.duration = 1.25
-        animation.repeatCount = .infinity
-        animation.isRemovedOnCompletion = false
-        gradientLayer.add(animation, forKey: "shimmerAnimation")
-    }
-
-    func stopShimmer() {
-        isAnimating = false
-        gradientLayer.removeAnimation(forKey: "shimmerAnimation")
-        isHidden = true
     }
 }

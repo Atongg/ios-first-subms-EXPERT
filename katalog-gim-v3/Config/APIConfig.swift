@@ -1,6 +1,6 @@
 import Foundation
 
-enum APIConfig {
+nonisolated enum APIConfig {
     static let baseURL = "https://api.rawg.io/api"
     static let defaultPageSize = 20
 

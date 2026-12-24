@@ -7,7 +7,7 @@ struct GameListResponse: Decodable {
     let results: [Game]
 }
 
-struct Game: Decodable {
+struct Game: Decodable, Identifiable, Hashable {
     let id: Int
     let name: String
     let released: String?
@@ -31,7 +31,7 @@ struct Game: Decodable {
     }
 }
 
-struct GameDetail: Decodable {
+struct GameDetail: Decodable, Identifiable {
     let id: Int
     let name: String
     let descriptionRaw: String?
@@ -67,13 +67,13 @@ struct GameDetail: Decodable {
     }
 }
 
-struct NamedItem: Decodable {
+struct NamedItem: Decodable, Identifiable, Hashable {
     let id: Int
     let name: String
     let slug: String?
 }
 
-struct PlatformWrapper: Decodable {
+struct PlatformWrapper: Decodable, Hashable {
     let platform: NamedItem
 }
 

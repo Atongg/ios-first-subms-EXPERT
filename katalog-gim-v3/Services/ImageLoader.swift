@@ -11,6 +11,23 @@ final class ImageLoader {
         self.cache.countLimit = 150
     }
 
+    func loadImage(from url: URL) async -> UIImage? {
+        if let cached = cache.object(forKey: url as NSURL) {
+            return cached
+        }
+
+        do {
+            let (data, _) = try await session.data(from: url)
+            guard !Task.isCancelled, let image = UIImage(data: data) else {
+                return nil
+            }
+            cache.setObject(image, forKey: url as NSURL)
+            return image
+        } catch {
+            return nil
+        }
+    }
+
     @discardableResult
     func loadImage(from url: URL, completion: @escaping (UIImage?) -> Void) -> URLSessionDataTask? {
         if let cached = cache.object(forKey: url as NSURL) {

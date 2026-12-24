@@ -42,6 +42,25 @@ final class RAWGService {
 
     func fetchGames(
         pageSize: Int = APIConfig.defaultPageSize,
+        searchQuery: String? = nil
+    ) async throws -> [Game] {
+        try await withCheckedThrowingContinuation { continuation in
+            fetchGames(pageSize: pageSize, searchQuery: searchQuery) { result in
+                continuation.resume(with: result)
+            }
+        }
+    }
+
+    func fetchGameDetail(id: Int) async throws -> GameDetail {
+        try await withCheckedThrowingContinuation { continuation in
+            fetchGameDetail(id: id) { result in
+                continuation.resume(with: result)
+            }
+        }
+    }
+
+    func fetchGames(
+        pageSize: Int = APIConfig.defaultPageSize,
         searchQuery: String? = nil,
         completion: @escaping (Result<[Game], NetworkError>) -> Void
     ) {
