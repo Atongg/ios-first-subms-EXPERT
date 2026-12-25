@@ -1,10 +1,11 @@
 import Foundation
+import RxSwift
 
 protocol HomeUseCaseProtocol {
-    func getGames(searchQuery: String?) async throws -> [GameModel]
+    func getGames(searchQuery: String?) -> Observable<[GameModel]>
 }
 
-final class HomeInteractor: HomeUseCaseProtocol {
+nonisolated final class HomeInteractor: HomeUseCaseProtocol {
     private let repository: GameRepositoryProtocol
     private let defaultPageSize = 20
 
@@ -12,7 +13,7 @@ final class HomeInteractor: HomeUseCaseProtocol {
         self.repository = repository
     }
 
-    func getGames(searchQuery: String?) async throws -> [GameModel] {
-        try await repository.fetchGames(pageSize: defaultPageSize, searchQuery: searchQuery)
+    func getGames(searchQuery: String?) -> Observable<[GameModel]> {
+        repository.fetchGames(pageSize: defaultPageSize, searchQuery: searchQuery)
     }
 }

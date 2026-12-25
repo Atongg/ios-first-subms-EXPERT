@@ -1,21 +1,22 @@
 import Foundation
+import RxSwift
 
-final class ProfileRepository: ProfileRepositoryProtocol {
+nonisolated final class ProfileRepository: ProfileRepositoryProtocol {
     private let localDataSource: ProfileLocalDataSourceProtocol
 
     init(localDataSource: ProfileLocalDataSourceProtocol) {
         self.localDataSource = localDataSource
     }
 
-    func loadProfile() -> UserProfileModel {
+    func loadProfile() -> Observable<UserProfileModel> {
         localDataSource.loadProfile()
     }
 
-    func saveProfile(_ profile: UserProfileModel) {
+    func saveProfile(_ profile: UserProfileModel) -> Observable<UserProfileModel> {
         localDataSource.saveProfile(profile)
     }
 
-    func resetProfile() {
+    func resetProfile() -> Observable<UserProfileModel> {
         localDataSource.resetProfile()
     }
 }

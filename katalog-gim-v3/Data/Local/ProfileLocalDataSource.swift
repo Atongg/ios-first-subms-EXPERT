@@ -1,12 +1,13 @@
 import Foundation
+import RxSwift
 
 protocol ProfileLocalDataSourceProtocol {
-    func loadProfile() -> UserProfileModel
-    func saveProfile(_ profile: UserProfileModel)
-    func resetProfile()
+    func loadProfile() -> Observable<UserProfileModel>
+    func saveProfile(_ profile: UserProfileModel) -> Observable<UserProfileModel>
+    func resetProfile() -> Observable<UserProfileModel>
 }
 
-final class UserDefaultsProfileLocalDataSource: ProfileLocalDataSourceProtocol {
+nonisolated final class UserDefaultsProfileLocalDataSource: ProfileLocalDataSourceProtocol {
     private enum Keys {
         static let name = "profile.name"
         static let role = "profile.role"
@@ -32,7 +33,58 @@ final class UserDefaultsProfileLocalDataSource: ProfileLocalDataSourceProtocol {
         }
     }
 
-    func loadProfile() -> UserProfileModel {
+    func loadProfile() -> Observable<UserProfileModel> {
+        Observable.create { [weak self] observer in
+            guard let self else {
+                observer.onCompleted()
+                return Disposables.create()
+            }
+            observer.onNext(self.readProfile())
+            observer.onCompleted()
+            return Disposables.create()
+        }
+    }
+
+    func saveProfile(_ profile: UserProfileModel) -> Observable<UserProfileModel> {
+        Observable.create { [weak self] observer in
+            guard let self else {
+                observer.onCompleted()
+                return Disposables.create()
+            }
+            let trimmedName = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedRole = profile.role.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedBio = profile.bio.trimmingCharacters(in: .whitespacesAndNewlines)
+            let defaults = UserProfileModel.defaultProfile
+
+            self.userDefaults.set(trimmedName.isEmpty ? defaults.name : trimmedName, forKey: Keys.name)
+            self.userDefaults.set(trimmedRole.isEmpty ? defaults.role : trimmedRole, forKey: Keys.role)
+            self.userDefaults.set(trimmedBio, forKey: Keys.bio)
+            self.saveAvatarData(profile.customAvatarData)
+
+            observer.onNext(self.readProfile())
+            observer.onCompleted()
+            return Disposables.create()
+        }
+    }
+
+    func resetProfile() -> Observable<UserProfileModel> {
+        Observable.create { [weak self] observer in
+            guard let self else {
+                observer.onCompleted()
+                return Disposables.create()
+            }
+            self.userDefaults.removeObject(forKey: Keys.name)
+            self.userDefaults.removeObject(forKey: Keys.role)
+            self.userDefaults.removeObject(forKey: Keys.bio)
+            self.saveAvatarData(nil)
+
+            observer.onNext(self.readProfile())
+            observer.onCompleted()
+            return Disposables.create()
+        }
+    }
+
+    private func readProfile() -> UserProfileModel {
         let defaults = UserProfileModel.defaultProfile
         let savedName = userDefaults.string(forKey: Keys.name)
         let savedRole = userDefaults.string(forKey: Keys.role)
@@ -44,26 +96,6 @@ final class UserDefaultsProfileLocalDataSource: ProfileLocalDataSourceProtocol {
             bio: savedBio ?? defaults.bio,
             customAvatarData: loadAvatarData()
         )
-    }
-
-    func saveProfile(_ profile: UserProfileModel) {
-        let trimmedName = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedRole = profile.role.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedBio = profile.bio.trimmingCharacters(in: .whitespacesAndNewlines)
-        let defaults = UserProfileModel.defaultProfile
-
-        userDefaults.set(trimmedName.isEmpty ? defaults.name : trimmedName, forKey: Keys.name)
-        userDefaults.set(trimmedRole.isEmpty ? defaults.role : trimmedRole, forKey: Keys.role)
-        userDefaults.set(trimmedBio, forKey: Keys.bio)
-
-        saveAvatarData(profile.customAvatarData)
-    }
-
-    func resetProfile() {
-        userDefaults.removeObject(forKey: Keys.name)
-        userDefaults.removeObject(forKey: Keys.role)
-        userDefaults.removeObject(forKey: Keys.bio)
-        saveAvatarData(nil)
     }
 
     private func nonEmptyOrDefault(_ value: String?, fallback: String) -> String {

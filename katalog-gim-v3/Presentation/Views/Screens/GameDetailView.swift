@@ -44,9 +44,7 @@ struct GameDetailView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: viewModel.isFavorite)
         .onAppear {
             viewModel.refreshFavoriteStatus()
-        }
-        .task {
-            await viewModel.loadDetailIfNeeded()
+            viewModel.loadDetailIfNeeded()
         }
     }
 
@@ -103,9 +101,7 @@ struct GameDetailView: View {
                 .multilineTextAlignment(.center)
 
             Button("Coba Lagi") {
-                Task {
-                    await viewModel.fetchDetail()
-                }
+                viewModel.fetchDetail()
             }
             .buttonStyle(.borderedProminent)
         }

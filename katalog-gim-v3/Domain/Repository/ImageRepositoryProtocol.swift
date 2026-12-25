@@ -1,5 +1,6 @@
 import Foundation
+import RxSwift
 
 protocol ImageRepositoryProtocol {
-    func fetchImageData(from url: URL) async -> Data?
+    func fetchImageData(from url: URL) -> Observable<Data?>
 }

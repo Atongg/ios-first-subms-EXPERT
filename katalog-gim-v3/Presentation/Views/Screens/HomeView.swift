@@ -15,9 +15,7 @@ struct HomeView: View {
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $viewModel.searchText, prompt: "Cari Item")
         .onSubmit(of: .search) {
-            Task {
-                await viewModel.submitSearch()
-            }
+            viewModel.submitSearch()
         }
         .onChange(of: viewModel.searchText) { _, newValue in
             viewModel.handleSearchTextChange(newValue)
@@ -25,8 +23,8 @@ struct HomeView: View {
         .navigationDestination(for: GameModel.self) { game in
             makeDetailView(game)
         }
-        .task {
-            await viewModel.loadInitialIfNeeded()
+        .onAppear {
+            viewModel.loadInitialIfNeeded()
         }
     }
 
@@ -114,9 +112,7 @@ struct HomeView: View {
 
             if showRetry {
                 Button("Coba Lagi") {
-                    Task {
-                        await viewModel.retry()
-                    }
+                    viewModel.retry()
                 }
                 .buttonStyle(.borderedProminent)
             }

@@ -13,7 +13,7 @@ final class FavoriteGameEntity: NSManagedObject {
     @NSManaged var createdAt: Date
 }
 
-extension FavoriteGameEntity {
+nonisolated extension FavoriteGameEntity {
     @nonobjc class func fetchRequest() -> NSFetchRequest<FavoriteGameEntity> {
         NSFetchRequest<FavoriteGameEntity>(entityName: "FavoriteGameEntity")
     }

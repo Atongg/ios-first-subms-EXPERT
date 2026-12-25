@@ -1,3 +1,4 @@
+import RxSwift
 import SwiftUI
 import UIKit
 
@@ -14,6 +15,7 @@ struct RemoteImageView: View {
 
     @Environment(\.imageLoader) private var imageLoader
     @State private var loadState: LoadState = .loading
+    @State private var imageDisposable: Disposable?
 
     var body: some View {
         Color(.secondarySystemBackground)
@@ -21,8 +23,15 @@ struct RemoteImageView: View {
                 contentView
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .task(id: urlString) {
-                await loadImage()
+            .onAppear {
+                loadImage()
+            }
+            .onChange(of: urlString) { _, _ in
+                loadImage()
+            }
+            .onDisappear {
+                imageDisposable?.dispose()
+                imageDisposable = nil
             }
     }
 
@@ -58,17 +67,29 @@ struct RemoteImageView: View {
         }
     }
 
-    private func loadImage() async {
+    private func loadImage() {
+        imageDisposable?.dispose()
+        imageDisposable = nil
+
         guard let urlString, let url = URL(string: urlString), let imageLoader else {
             loadState = .failed
             return
         }
 
         loadState = .loading
-        if let image = await imageLoader.loadImage(from: url) {
-            loadState = .loaded(image)
-        } else if !Task.isCancelled {
-            loadState = .failed
-        }
+        imageDisposable = imageLoader.loadImage(from: url)
+            .observe(on: MainScheduler.instance)
+            .subscribe(
+                onNext: { image in
+                    if let image {
+                        loadState = .loaded(image)
+                    } else {
+                        loadState = .failed
+                    }
+                },
+                onError: { _ in
+                    loadState = .failed
+                }
+            )
     }
 }

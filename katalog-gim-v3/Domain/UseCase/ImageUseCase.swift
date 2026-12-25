@@ -1,17 +1,18 @@
 import Foundation
+import RxSwift
 
 protocol ImageUseCaseProtocol {
-    func loadImageData(from url: URL) async -> Data?
+    func loadImageData(from url: URL) -> Observable<Data?>
 }
 
-final class ImageInteractor: ImageUseCaseProtocol {
+nonisolated final class ImageInteractor: ImageUseCaseProtocol {
     private let repository: ImageRepositoryProtocol
 
     init(repository: ImageRepositoryProtocol) {
         self.repository = repository
     }
 
-    func loadImageData(from url: URL) async -> Data? {
-        await repository.fetchImageData(from: url)
+    func loadImageData(from url: URL) -> Observable<Data?> {
+        repository.fetchImageData(from: url)
     }
 }

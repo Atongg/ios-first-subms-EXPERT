@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import RxSwift
 
 @Observable
 final class HomeViewModel {
@@ -11,49 +12,72 @@ final class HomeViewModel {
     }
 
     private let useCase: HomeUseCaseProtocol
+    private let disposeBag = DisposeBag()
+    private let searchQuerySubject = PublishSubject<String>()
+    private let gamesRequestDisposable = SerialDisposable()
 
     var viewState: ViewState = .loading(message: "Sedang memuat list item...")
     var searchText = ""
 
     private var games: [GameModel] = []
     private var currentSearchQuery = ""
-    private var searchDebounceTask: Task<Void, Never>?
 
     init(useCase: HomeUseCaseProtocol) {
         self.useCase = useCase
+        bindSearch()
     }
 
-    func loadInitialIfNeeded() async {
+    func loadInitialIfNeeded() {
         guard games.isEmpty else { return }
-        await loadGames(query: nil)
+        fetchGames(query: nil)
     }
 
-    func submitSearch() async {
-        searchDebounceTask?.cancel()
-        await loadGames(query: searchText)
+    func submitSearch() {
+        fetchGames(query: searchText)
     }
 
     func handleSearchTextChange(_ newValue: String) {
-        let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        searchDebounceTask?.cancel()
-        guard trimmed != currentSearchQuery else { return }
-
-        searchDebounceTask = Task {
-            try? await Task.sleep(for: .milliseconds(450))
-            guard !Task.isCancelled else { return }
-            await loadGames(query: trimmed)
-        }
+        searchQuerySubject.onNext(newValue)
     }
 
     func refresh() async {
-        await loadGames(query: currentSearchQuery, showShimmer: games.isEmpty)
+        await withCheckedContinuation { continuation in
+            var hasResumed = false
+            let completeOnce = {
+                guard !hasResumed else { return }
+                hasResumed = true
+                continuation.resume()
+            }
+
+            fetchGames(
+                query: currentSearchQuery,
+                showShimmer: games.isEmpty,
+                onFinished: completeOnce
+            )
+        }
     }
 
-    func retry() async {
-        await loadGames(query: currentSearchQuery)
+    func retry() {
+        fetchGames(query: currentSearchQuery)
     }
 
-    private func loadGames(query: String?, showShimmer: Bool = true) async {
+    private func bindSearch() {
+        searchQuerySubject
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .distinctUntilChanged()
+            .debounce(.milliseconds(450), scheduler: MainScheduler.instance)
+            .subscribe(onNext: { [weak self] query in
+                guard let self, query != self.currentSearchQuery else { return }
+                self.fetchGames(query: query)
+            })
+            .disposed(by: disposeBag)
+    }
+
+    private func fetchGames(
+        query: String?,
+        showShimmer: Bool = true,
+        onFinished: (() -> Void)? = nil
+    ) {
         let trimmedQuery = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         currentSearchQuery = trimmedQuery
 
@@ -64,25 +88,38 @@ final class HomeViewModel {
             viewState = .loading(message: loadingMessage)
         }
 
-        do {
-            let fetchedGames = try await useCase.getGames(
-                searchQuery: trimmedQuery.isEmpty ? nil : trimmedQuery
+        let queryParam = trimmedQuery.isEmpty ? nil : trimmedQuery
+        gamesRequestDisposable.disposable = useCase.getGames(searchQuery: queryParam)
+            .observe(on: MainScheduler.instance)
+            .subscribe(
+                onNext: { [weak self] fetchedGames in
+                    guard let self, self.currentSearchQuery == trimmedQuery else { return }
+                    self.handleSuccess(fetchedGames, query: trimmedQuery)
+                },
+                onError: { [weak self] error in
+                    guard let self, self.currentSearchQuery == trimmedQuery else { return }
+                    self.games = []
+                    self.viewState = .error(message: error.localizedDescription)
+                    onFinished?()
+                },
+                onCompleted: {
+                    onFinished?()
+                },
+                onDisposed: {
+                    onFinished?()
+                }
             )
-            guard currentSearchQuery == trimmedQuery else { return }
+    }
 
-            games = fetchedGames
-            if fetchedGames.isEmpty {
-                let emptyMessage = trimmedQuery.isEmpty
-                    ? "Belum ada data item yang tersedia."
-                    : "Tidak ditemukan item dengan kata kunci \"\(trimmedQuery)\"."
-                viewState = .empty(message: emptyMessage)
-            } else {
-                viewState = .loaded(fetchedGames)
-            }
-        } catch {
-            guard currentSearchQuery == trimmedQuery else { return }
-            games = []
-            viewState = .error(message: error.localizedDescription)
+    private func handleSuccess(_ fetchedGames: [GameModel], query: String) {
+        games = fetchedGames
+        if fetchedGames.isEmpty {
+            let emptyMessage = query.isEmpty
+                ? "Belum ada data item yang tersedia."
+                : "Tidak ditemukan item dengan kata kunci \"\(query)\"."
+            viewState = .empty(message: emptyMessage)
+        } else {
+            viewState = .loaded(fetchedGames)
         }
     }
 }

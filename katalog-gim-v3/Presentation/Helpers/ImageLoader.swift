@@ -1,8 +1,9 @@
+import RxSwift
 import SwiftUI
 import UIKit
 
 protocol ImageLoading {
-    func loadImage(from url: URL) async -> UIImage?
+    func loadImage(from url: URL) -> Observable<UIImage?>
 }
 
 final class PresentationImageLoader: ImageLoading {
@@ -12,11 +13,11 @@ final class PresentationImageLoader: ImageLoading {
         self.imageUseCase = imageUseCase
     }
 
-    func loadImage(from url: URL) async -> UIImage? {
-        guard let data = await imageUseCase.loadImageData(from: url) else {
-            return nil
-        }
-        return UIImage(data: data)
+    func loadImage(from url: URL) -> Observable<UIImage?> {
+        imageUseCase.loadImageData(from: url)
+            .map { data in
+                data.flatMap(UIImage.init(data:))
+            }
     }
 }
 

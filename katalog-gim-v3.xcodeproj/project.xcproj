@@ -23,6 +23,12 @@
       "version": {
         "up-to-next-major-version": "4.2.5",
       },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/ReactiveX/RxSwift.git",
+      "version": {
+        "up-to-next-major-version": "6.5.0",
+      },
     },
   ],
   "files": [
@@ -67,6 +73,10 @@
         }, {
           "package": "Cleanse",
           "product-name": "Cleanse",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "RxSwift",
+          "product-name": "RxSwift",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

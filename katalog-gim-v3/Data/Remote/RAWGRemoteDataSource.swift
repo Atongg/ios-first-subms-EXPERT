@@ -1,12 +1,13 @@
 import Alamofire
 import Foundation
+@preconcurrency import RxSwift
 
 protocol RemoteDataSourceProtocol {
-    func fetchGames(pageSize: Int, searchQuery: String?) async throws -> [GameResponse]
-    func fetchGameDetail(id: Int) async throws -> GameDetailResponse
+    func fetchGames(pageSize: Int, searchQuery: String?) -> Observable<[GameResponse]>
+    func fetchGameDetail(id: Int) -> Observable<GameDetailResponse>
 }
 
-final class RAWGRemoteDataSource: RemoteDataSourceProtocol {
+nonisolated final class RAWGRemoteDataSource: RemoteDataSourceProtocol {
     private let session: Session
     private let decoder: JSONDecoder
 
@@ -15,7 +16,7 @@ final class RAWGRemoteDataSource: RemoteDataSourceProtocol {
         self.decoder = JSONDecoder()
     }
 
-    func fetchGames(pageSize: Int, searchQuery: String?) async throws -> [GameResponse] {
+    func fetchGames(pageSize: Int, searchQuery: String?) -> Observable<[GameResponse]> {
         var parameters: Parameters = [
             "page_size": pageSize
         ]
@@ -23,44 +24,54 @@ final class RAWGRemoteDataSource: RemoteDataSourceProtocol {
             parameters["search"] = query
         }
 
-        let response: GameListResponse = try await request(path: "/games", parameters: parameters)
-        return response.results
+        let listObservable: Observable<GameListResponse> = request(path: "/games", parameters: parameters)
+        return listObservable.map(\.results)
     }
 
-    func fetchGameDetail(id: Int) async throws -> GameDetailResponse {
-        try await request(path: "/games/\(id)", parameters: [:])
+    func fetchGameDetail(id: Int) -> Observable<GameDetailResponse> {
+        request(path: "/games/\(id)", parameters: [:])
     }
 
     private func request<T: Decodable & Sendable>(
         path: String,
         parameters: Parameters
-    ) async throws -> T {
+    ) -> Observable<T> {
         guard APIConfig.isAPIKeyConfigured else {
-            throw DomainError.missingAPIKey
+            return .error(DomainError.missingAPIKey)
         }
 
         var allParameters = parameters
         allParameters["key"] = APIConfig.apiKey
 
-        let dataResponse = await session.request(
-            APIConfig.baseURL + path,
-            method: .get,
-            parameters: allParameters,
-            encoding: URLEncoding.default
-        )
-        .validate(statusCode: 200..<300)
-        .serializingDecodable(T.self, decoder: decoder)
-        .response
+        let urlString = APIConfig.baseURL + path
+        let decoder = self.decoder
+        let session = self.session
 
-        switch dataResponse.result {
-        case .success(let decoded):
-            return decoded
-        case .failure(let afError):
-            throw mapAlamofireError(afError, response: dataResponse.response)
+        return Observable.create { observer in
+            let dataRequest = session.request(
+                urlString,
+                method: .get,
+                parameters: allParameters,
+                encoding: URLEncoding.default
+            )
+            .validate(statusCode: 200..<300)
+            .responseDecodable(of: T.self, decoder: decoder) { response in
+                switch response.result {
+                case .success(let decoded):
+                    observer.onNext(decoded)
+                    observer.onCompleted()
+                case .failure(let afError):
+                    observer.onError(Self.mapAlamofireError(afError, response: response.response))
+                }
+            }
+
+            return Disposables.create {
+                dataRequest.cancel()
+            }
         }
     }
 
-    private func mapAlamofireError(_ error: AFError, response: HTTPURLResponse?) -> DomainError {
+    private static func mapAlamofireError(_ error: AFError, response: HTTPURLResponse?) -> DomainError {
         if let statusCode = response?.statusCode, !(200...299).contains(statusCode) {
             return .invalidResponse(statusCode: statusCode)
         }

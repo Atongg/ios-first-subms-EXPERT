@@ -1,29 +1,29 @@
-import Combine
 import Foundation
+import RxSwift
 
 protocol FavoritesUseCaseProtocol {
-    var favoritesDidChangePublisher: AnyPublisher<Void, Never> { get }
+    var favoritesDidChangeObservable: Observable<Void> { get }
 
-    func getFavorites() -> [GameModel]
-    func removeFavorite(gameID: Int)
+    func getFavorites() -> Observable<[GameModel]>
+    func removeFavorite(gameID: Int) -> Observable<Bool>
 }
 
-final class FavoritesInteractor: FavoritesUseCaseProtocol {
+nonisolated final class FavoritesInteractor: FavoritesUseCaseProtocol {
     private let repository: GameRepositoryProtocol
 
-    var favoritesDidChangePublisher: AnyPublisher<Void, Never> {
-        repository.favoritesDidChangePublisher
+    var favoritesDidChangeObservable: Observable<Void> {
+        repository.favoritesDidChangeObservable
     }
 
     init(repository: GameRepositoryProtocol) {
         self.repository = repository
     }
 
-    func getFavorites() -> [GameModel] {
+    func getFavorites() -> Observable<[GameModel]> {
         repository.fetchFavorites()
     }
 
-    func removeFavorite(gameID: Int) {
+    func removeFavorite(gameID: Int) -> Observable<Bool> {
         repository.removeFavorite(gameID: gameID)
     }
 }

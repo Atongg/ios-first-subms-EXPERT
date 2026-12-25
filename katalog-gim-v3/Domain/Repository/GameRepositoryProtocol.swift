@@ -1,13 +1,13 @@
-import Combine
 import Foundation
+import RxSwift
 
 protocol GameRepositoryProtocol {
-    var favoritesDidChangePublisher: AnyPublisher<Void, Never> { get }
+    var favoritesDidChangeObservable: Observable<Void> { get }
 
-    func fetchGames(pageSize: Int, searchQuery: String?) async throws -> [GameModel]
-    func fetchGameDetail(id: Int) async throws -> GameDetailModel
-    func isFavorite(gameID: Int) -> Bool
-    func fetchFavorites() -> [GameModel]
-    func addFavorite(_ game: GameModel)
-    func removeFavorite(gameID: Int)
+    func fetchGames(pageSize: Int, searchQuery: String?) -> Observable<[GameModel]>
+    func fetchGameDetail(id: Int) -> Observable<GameDetailModel>
+    func isFavorite(gameID: Int) -> Observable<Bool>
+    func fetchFavorites() -> Observable<[GameModel]>
+    func addFavorite(_ game: GameModel) -> Observable<Bool>
+    func removeFavorite(gameID: Int) -> Observable<Bool>
 }

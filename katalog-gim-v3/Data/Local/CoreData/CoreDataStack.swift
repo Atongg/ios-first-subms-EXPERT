@@ -1,7 +1,7 @@
 import CoreData
 import Foundation
 
-final class CoreDataStack {
+nonisolated final class CoreDataStack: @unchecked Sendable {
     let persistentContainer: NSPersistentContainer
 
     var viewContext: NSManagedObjectContext {

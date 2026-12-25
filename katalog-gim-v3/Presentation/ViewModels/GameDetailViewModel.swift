@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import RxSwift
 
 nonisolated struct GameDetailSeed {
     let gameID: Int
@@ -21,6 +22,8 @@ final class GameDetailViewModel {
     private let previewImageURL: String?
     private let initialGame: GameModel?
     private let useCase: DetailUseCaseProtocol
+    private let disposeBag = DisposeBag()
+    private let detailDisposable = SerialDisposable()
 
     var loadState: LoadState = .loading
     var loadedDetail: GameDetailModel?
@@ -50,31 +53,45 @@ final class GameDetailViewModel {
         self.previewImageURL = previewImageURL
         self.initialGame = initialGame
         self.useCase = useCase
-        self.isFavorite = useCase.isFavorite(gameID: gameID)
+        refreshFavoriteStatus()
     }
 
     func refreshFavoriteStatus() {
-        isFavorite = useCase.isFavorite(gameID: gameID)
+        useCase.isFavorite(gameID: gameID)
+            .observe(on: MainScheduler.instance)
+            .subscribe(onNext: { [weak self] status in
+                self?.isFavorite = status
+            })
+            .disposed(by: disposeBag)
     }
 
     func toggleFavorite() {
         let game = loadedDetail?.toGameModel() ?? initialGame
-        isFavorite = useCase.toggleFavorite(gameID: gameID, game: game)
+        useCase.toggleFavorite(gameID: gameID, game: game)
+            .observe(on: MainScheduler.instance)
+            .subscribe(onNext: { [weak self] updatedStatus in
+                self?.isFavorite = updatedStatus
+            })
+            .disposed(by: disposeBag)
     }
 
-    func loadDetailIfNeeded() async {
+    func loadDetailIfNeeded() {
         guard loadedDetail == nil else { return }
-        await fetchDetail()
+        fetchDetail()
     }
 
-    func fetchDetail() async {
+    func fetchDetail() {
         loadState = .loading
-        do {
-            let detail = try await useCase.getGameDetail(id: gameID)
-            loadedDetail = detail
-            loadState = .loaded(detail)
-        } catch {
-            loadState = .error(error.localizedDescription)
-        }
+        detailDisposable.disposable = useCase.getGameDetail(id: gameID)
+            .observe(on: MainScheduler.instance)
+            .subscribe(
+                onNext: { [weak self] detail in
+                    self?.loadedDetail = detail
+                    self?.loadState = .loaded(detail)
+                },
+                onError: { [weak self] error in
+                    self?.loadState = .error(error.localizedDescription)
+                }
+            )
     }
 }

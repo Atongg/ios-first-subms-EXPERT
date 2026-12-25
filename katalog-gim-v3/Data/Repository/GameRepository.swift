@@ -1,12 +1,12 @@
-import Combine
 import Foundation
+import RxSwift
 
-final class GameRepository: GameRepositoryProtocol {
+nonisolated final class GameRepository: GameRepositoryProtocol {
     private let remoteDataSource: RemoteDataSourceProtocol
     private let favoriteLocalDataSource: FavoriteLocalDataSourceProtocol
 
-    var favoritesDidChangePublisher: AnyPublisher<Void, Never> {
-        favoriteLocalDataSource.favoritesDidChangePublisher
+    var favoritesDidChangeObservable: Observable<Void> {
+        favoriteLocalDataSource.favoritesDidChangeObservable
     }
 
     init(
@@ -17,32 +17,34 @@ final class GameRepository: GameRepositoryProtocol {
         self.favoriteLocalDataSource = favoriteLocalDataSource
     }
 
-    func fetchGames(pageSize: Int, searchQuery: String?) async throws -> [GameModel] {
-        let responses = try await remoteDataSource.fetchGames(
-            pageSize: pageSize,
-            searchQuery: searchQuery
-        )
-        return responses.map(GameMapper.mapResponseToDomain)
+    func fetchGames(pageSize: Int, searchQuery: String?) -> Observable<[GameModel]> {
+        remoteDataSource.fetchGames(pageSize: pageSize, searchQuery: searchQuery)
+            .map { responses in
+                responses.map(GameMapper.mapResponseToDomain)
+            }
     }
 
-    func fetchGameDetail(id: Int) async throws -> GameDetailModel {
-        let response = try await remoteDataSource.fetchGameDetail(id: id)
-        return GameMapper.mapDetailResponseToDomain(response)
+    func fetchGameDetail(id: Int) -> Observable<GameDetailModel> {
+        remoteDataSource.fetchGameDetail(id: id)
+            .map(GameMapper.mapDetailResponseToDomain)
     }
 
-    func isFavorite(gameID: Int) -> Bool {
+    func isFavorite(gameID: Int) -> Observable<Bool> {
         favoriteLocalDataSource.isFavorite(gameID: gameID)
     }
 
-    func fetchFavorites() -> [GameModel] {
-        favoriteLocalDataSource.fetchFavoriteEntities().map(GameMapper.mapEntityToDomain)
+    func fetchFavorites() -> Observable<[GameModel]> {
+        favoriteLocalDataSource.fetchFavoriteEntities()
+            .map { entities in
+                entities.map(GameMapper.mapEntityToDomain)
+            }
     }
 
-    func addFavorite(_ game: GameModel) {
+    func addFavorite(_ game: GameModel) -> Observable<Bool> {
         favoriteLocalDataSource.addFavorite(game)
     }
 
-    func removeFavorite(gameID: Int) {
+    func removeFavorite(gameID: Int) -> Observable<Bool> {
         favoriteLocalDataSource.removeFavorite(gameID: gameID)
     }
 }
