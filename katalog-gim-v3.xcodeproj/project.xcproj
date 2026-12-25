@@ -17,6 +17,12 @@
       "version": {
         "up-to-next-major-version": "5.9.0",
       },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/square/Cleanse.git",
+      "version": {
+        "up-to-next-major-version": "4.2.5",
+      },
     },
   ],
   "files": [
@@ -57,6 +63,10 @@
         {
           "package": "Alamofire",
           "product-name": "Alamofire",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "Cleanse",
+          "product-name": "Cleanse",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],
