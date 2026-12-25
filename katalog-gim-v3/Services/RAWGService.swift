@@ -1,3 +1,4 @@
+import Alamofire
 import Foundation
 
 enum NetworkError: LocalizedError {
@@ -32,10 +33,10 @@ enum NetworkError: LocalizedError {
 final class RAWGService {
     static let shared = RAWGService()
 
-    private let session: URLSession
+    private let session: Session
     private let decoder: JSONDecoder
 
-    init(session: URLSession = .shared) {
+    init(session: Session = .default) {
         self.session = session
         self.decoder = JSONDecoder()
     }
@@ -44,111 +45,74 @@ final class RAWGService {
         pageSize: Int = APIConfig.defaultPageSize,
         searchQuery: String? = nil
     ) async throws -> [Game] {
-        try await withCheckedThrowingContinuation { continuation in
-            fetchGames(pageSize: pageSize, searchQuery: searchQuery) { result in
-                continuation.resume(with: result)
-            }
+        var parameters: Parameters = [
+            "page_size": pageSize
+        ]
+        if let query = searchQuery?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty {
+            parameters["search"] = query
         }
+
+        let response: GameListResponse = try await request(path: "/games", parameters: parameters)
+        return response.results
     }
 
     func fetchGameDetail(id: Int) async throws -> GameDetail {
-        try await withCheckedThrowingContinuation { continuation in
-            fetchGameDetail(id: id) { result in
-                continuation.resume(with: result)
-            }
-        }
+        try await request(path: "/games/\(id)", parameters: [:])
     }
 
-    func fetchGames(
-        pageSize: Int = APIConfig.defaultPageSize,
-        searchQuery: String? = nil,
-        completion: @escaping (Result<[Game], NetworkError>) -> Void
-    ) {
-        var queryItems = [
-            URLQueryItem(name: "page_size", value: String(pageSize))
-        ]
-        if let query = searchQuery?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty {
-            queryItems.append(URLQueryItem(name: "search", value: query))
-        }
-
-        request(path: "/games", queryItems: queryItems) { (result: Result<GameListResponse, NetworkError>) in
-            completion(result.map { $0.results })
-        }
-    }
-
-    func fetchGameDetail(
-        id: Int,
-        completion: @escaping (Result<GameDetail, NetworkError>) -> Void
-    ) {
-        request(path: "/games/\(id)", queryItems: [], completion: completion)
-    }
-
-    private func request<T: Decodable>(
+    private func request<T: Decodable & Sendable>(
         path: String,
-        queryItems: [URLQueryItem],
-        completion: @escaping (Result<T, NetworkError>) -> Void
-    ) {
+        parameters: Parameters
+    ) async throws -> T {
         guard APIConfig.isAPIKeyConfigured else {
-            DispatchQueue.main.async {
-                completion(.failure(.missingAPIKey))
-            }
-            return
+            throw NetworkError.missingAPIKey
         }
 
-        guard var components = URLComponents(string: APIConfig.baseURL + path) else {
-            DispatchQueue.main.async {
-                completion(.failure(.invalidURL))
-            }
-            return
+        var allParameters = parameters
+        allParameters["key"] = APIConfig.apiKey
+
+        let dataResponse = await session.request(
+            APIConfig.baseURL + path,
+            method: .get,
+            parameters: allParameters,
+            encoding: URLEncoding.default
+        )
+        .validate(statusCode: 200..<300)
+        .serializingDecodable(T.self, decoder: decoder)
+        .response
+
+        switch dataResponse.result {
+        case .success(let decoded):
+            return decoded
+        case .failure(let afError):
+            throw mapAlamofireError(afError, response: dataResponse.response)
+        }
+    }
+
+    private func mapAlamofireError(_ error: AFError, response: HTTPURLResponse?) -> NetworkError {
+        if let statusCode = response?.statusCode, !(200...299).contains(statusCode) {
+            return .invalidResponse(statusCode: statusCode)
         }
 
-        var allItems = queryItems
-        allItems.append(URLQueryItem(name: "key", value: APIConfig.apiKey))
-        components.queryItems = allItems
-
-        guard let url = components.url else {
-            DispatchQueue.main.async {
-                completion(.failure(.invalidURL))
+        switch error {
+        case .invalidURL:
+            return .invalidURL
+        case .responseValidationFailed(let reason):
+            if case .unacceptableStatusCode(let code) = reason {
+                return .invalidResponse(statusCode: code)
             }
-            return
+            return .transport(error)
+        case .responseSerializationFailed(let reason):
+            switch reason {
+            case .inputDataNilOrZeroLength:
+                return .noData
+            case .decodingFailed(let decodingError):
+                return .decodingFailed(decodingError)
+            default:
+                return .decodingFailed(error)
+            }
+        default:
+            return .transport(error.underlyingError ?? error)
         }
-
-        let task = session.dataTask(with: url) { [weak self] data, response, error in
-            guard let self else { return }
-
-            if let error {
-                DispatchQueue.main.async {
-                    completion(.failure(.transport(error)))
-                }
-                return
-            }
-
-            if let httpResponse = response as? HTTPURLResponse,
-               !(200...299).contains(httpResponse.statusCode) {
-                DispatchQueue.main.async {
-                    completion(.failure(.invalidResponse(statusCode: httpResponse.statusCode)))
-                }
-                return
-            }
-
-            guard let data else {
-                DispatchQueue.main.async {
-                    completion(.failure(.noData))
-                }
-                return
-            }
-
-            do {
-                let decoded = try self.decoder.decode(T.self, from: data)
-                DispatchQueue.main.async {
-                    completion(.success(decoded))
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    completion(.failure(.decodingFailed(error)))
-                }
-            }
-        }
-        task.resume()
     }
 }

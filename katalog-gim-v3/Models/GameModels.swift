@@ -1,13 +1,13 @@
 import Foundation
 
-struct GameListResponse: Decodable {
+nonisolated struct GameListResponse: Decodable, Sendable {
     let count: Int?
     let next: String?
     let previous: String?
     let results: [Game]
 }
 
-struct Game: Decodable, Identifiable, Hashable {
+nonisolated struct Game: Decodable, Identifiable, Hashable, Sendable {
     let id: Int
     let name: String
     let released: String?
@@ -31,7 +31,7 @@ struct Game: Decodable, Identifiable, Hashable {
     }
 }
 
-struct GameDetail: Decodable, Identifiable {
+nonisolated struct GameDetail: Decodable, Identifiable, Sendable {
     let id: Int
     let name: String
     let descriptionRaw: String?
@@ -67,17 +67,17 @@ struct GameDetail: Decodable, Identifiable {
     }
 }
 
-struct NamedItem: Decodable, Identifiable, Hashable {
+nonisolated struct NamedItem: Decodable, Identifiable, Hashable, Sendable {
     let id: Int
     let name: String
     let slug: String?
 }
 
-struct PlatformWrapper: Decodable, Hashable {
+nonisolated struct PlatformWrapper: Decodable, Hashable, Sendable {
     let platform: NamedItem
 }
 
-extension Game {
+nonisolated extension Game {
     init(detail: GameDetail) {
         self.init(
             id: detail.id,

@@ -1,12 +1,13 @@
+import Alamofire
 import UIKit
 
 final class ImageLoader {
     static let shared = ImageLoader()
 
     private let cache = NSCache<NSURL, UIImage>()
-    private let session: URLSession
+    private let session: Session
 
-    init(session: URLSession = .shared) {
+    init(session: Session = .default) {
         self.session = session
         self.cache.countLimit = 150
     }
@@ -17,7 +18,11 @@ final class ImageLoader {
         }
 
         do {
-            let (data, _) = try await session.data(from: url)
+            let data = try await session.request(url)
+                .validate(statusCode: 200..<300)
+                .serializingData()
+                .value
+
             guard !Task.isCancelled, let image = UIImage(data: data) else {
                 return nil
             }
@@ -26,31 +31,5 @@ final class ImageLoader {
         } catch {
             return nil
         }
-    }
-
-    @discardableResult
-    func loadImage(from url: URL, completion: @escaping (UIImage?) -> Void) -> URLSessionDataTask? {
-        if let cached = cache.object(forKey: url as NSURL) {
-            DispatchQueue.main.async {
-                completion(cached)
-            }
-            return nil
-        }
-
-        let task = session.dataTask(with: url) { [weak self] data, _, error in
-            guard error == nil, let data, let image = UIImage(data: data) else {
-                DispatchQueue.main.async {
-                    completion(nil)
-                }
-                return
-            }
-
-            self?.cache.setObject(image, forKey: url as NSURL)
-            DispatchQueue.main.async {
-                completion(image)
-            }
-        }
-        task.resume()
-        return task
     }
 }
