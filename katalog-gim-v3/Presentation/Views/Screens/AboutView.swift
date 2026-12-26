@@ -43,6 +43,7 @@ struct AboutView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    viewModel.errorMessage = nil
                     viewModel.isEditingProfile = true
                 } label: {
                     Label("Edit Profil", systemImage: "square.and.pencil")
@@ -50,9 +51,28 @@ struct AboutView: View {
             }
         }
         .sheet(isPresented: $viewModel.isEditingProfile) {
-            EditProfileView(profile: viewModel.profile) { updatedProfile in
+            EditProfileView(
+                profile: viewModel.profile,
+                isSaving: viewModel.isSaving,
+                errorMessage: $viewModel.errorMessage
+            ) { updatedProfile in
                 viewModel.saveProfile(updatedProfile)
             }
+        }
+        .alert(
+            "Terjadi Kesalahan",
+            isPresented: Binding(
+                get: { !viewModel.isEditingProfile && viewModel.errorMessage != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        viewModel.errorMessage = nil
+                    }
+                }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.errorMessage ?? "")
         }
         .onAppear {
             viewModel.loadProfile()

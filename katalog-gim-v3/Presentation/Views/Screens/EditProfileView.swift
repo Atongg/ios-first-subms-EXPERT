@@ -11,16 +11,22 @@ struct EditProfileView: View {
     @State private var customAvatarData: Data?
     @State private var selectedPhotoItem: PhotosPickerItem?
 
+    private let isSaving: Bool
+    @Binding private var errorMessage: String?
     private let onSave: (UserProfileModel) -> Void
 
     init(
         profile: UserProfileModel,
+        isSaving: Bool = false,
+        errorMessage: Binding<String?> = .constant(nil),
         onSave: @escaping (UserProfileModel) -> Void
     ) {
         _name = State(initialValue: profile.name)
         _role = State(initialValue: profile.role)
         _bio = State(initialValue: profile.bio)
         _customAvatarData = State(initialValue: profile.customAvatarData)
+        self.isSaving = isSaving
+        _errorMessage = errorMessage
         self.onSave = onSave
     }
 
@@ -36,20 +42,37 @@ struct EditProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Batal") {
+                        errorMessage = nil
                         dismiss()
                     }
+                    .disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Simpan") {
                         saveChanges()
                     }
-                    .disabled(!isFormValid)
+                    .disabled(!isFormValid || isSaving)
                 }
             }
             .onChange(of: selectedPhotoItem) { _, newItem in
                 Task {
                     await loadSelectedPhoto(newItem)
                 }
+            }
+            .alert(
+                "Gagal Menyimpan Profil",
+                isPresented: Binding(
+                    get: { errorMessage != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            errorMessage = nil
+                        }
+                    }
+                )
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
             }
         }
     }
@@ -137,16 +160,21 @@ struct EditProfileView: View {
             customAvatarData: customAvatarData
         )
         onSave(updatedProfile)
-        dismiss()
     }
 
     private func loadSelectedPhoto(_ item: PhotosPickerItem?) async {
-        guard let item,
-              let rawData = try? await item.loadTransferable(type: Data.self),
-              let image = UIImage(data: rawData),
-              let compressedData = image.jpegData(compressionQuality: 0.85) else {
-            return
+        guard let item else { return }
+
+        do {
+            guard let rawData = try await item.loadTransferable(type: Data.self),
+                  let image = UIImage(data: rawData),
+                  let compressedData = image.jpegData(compressionQuality: 0.85) else {
+                errorMessage = "Gagal memproses foto yang dipilih."
+                return
+            }
+            customAvatarData = compressedData
+        } catch {
+            errorMessage = "Gagal memuat foto dari galeri: \(error.localizedDescription)"
         }
-        customAvatarData = compressedData
     }
 }

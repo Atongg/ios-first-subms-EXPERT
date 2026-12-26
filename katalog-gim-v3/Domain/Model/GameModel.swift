@@ -7,6 +7,7 @@ nonisolated enum DomainError: LocalizedError, Equatable {
     case noData
     case decodingFailed
     case transport(String)
+    case storageFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -25,6 +26,8 @@ nonisolated enum DomainError: LocalizedError, Equatable {
             return "Gagal memproses data dari server."
         case .transport(let message):
             return "Koneksi bermasalah: \(message)"
+        case .storageFailed(let message):
+            return "Gagal menyimpan atau memuat data: \(message)"
         }
     }
 }

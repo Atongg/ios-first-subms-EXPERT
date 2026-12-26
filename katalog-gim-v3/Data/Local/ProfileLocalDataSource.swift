@@ -39,8 +39,13 @@ nonisolated final class UserDefaultsProfileLocalDataSource: ProfileLocalDataSour
                 observer.onCompleted()
                 return Disposables.create()
             }
-            observer.onNext(self.readProfile())
-            observer.onCompleted()
+
+            do {
+                observer.onNext(try self.readProfile())
+                observer.onCompleted()
+            } catch {
+                observer.onError(Self.mapStorageError(error))
+            }
             return Disposables.create()
         }
     }
@@ -51,18 +56,24 @@ nonisolated final class UserDefaultsProfileLocalDataSource: ProfileLocalDataSour
                 observer.onCompleted()
                 return Disposables.create()
             }
-            let trimmedName = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            let trimmedRole = profile.role.trimmingCharacters(in: .whitespacesAndNewlines)
-            let trimmedBio = profile.bio.trimmingCharacters(in: .whitespacesAndNewlines)
-            let defaults = UserProfileModel.defaultProfile
 
-            self.userDefaults.set(trimmedName.isEmpty ? defaults.name : trimmedName, forKey: Keys.name)
-            self.userDefaults.set(trimmedRole.isEmpty ? defaults.role : trimmedRole, forKey: Keys.role)
-            self.userDefaults.set(trimmedBio, forKey: Keys.bio)
-            self.saveAvatarData(profile.customAvatarData)
+            do {
+                try self.saveAvatarData(profile.customAvatarData)
 
-            observer.onNext(self.readProfile())
-            observer.onCompleted()
+                let trimmedName = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedRole = profile.role.trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedBio = profile.bio.trimmingCharacters(in: .whitespacesAndNewlines)
+                let defaults = UserProfileModel.defaultProfile
+
+                self.userDefaults.set(trimmedName.isEmpty ? defaults.name : trimmedName, forKey: Keys.name)
+                self.userDefaults.set(trimmedRole.isEmpty ? defaults.role : trimmedRole, forKey: Keys.role)
+                self.userDefaults.set(trimmedBio, forKey: Keys.bio)
+
+                observer.onNext(try self.readProfile())
+                observer.onCompleted()
+            } catch {
+                observer.onError(Self.mapStorageError(error))
+            }
             return Disposables.create()
         }
     }
@@ -73,18 +84,23 @@ nonisolated final class UserDefaultsProfileLocalDataSource: ProfileLocalDataSour
                 observer.onCompleted()
                 return Disposables.create()
             }
-            self.userDefaults.removeObject(forKey: Keys.name)
-            self.userDefaults.removeObject(forKey: Keys.role)
-            self.userDefaults.removeObject(forKey: Keys.bio)
-            self.saveAvatarData(nil)
 
-            observer.onNext(self.readProfile())
-            observer.onCompleted()
+            do {
+                try self.saveAvatarData(nil)
+                self.userDefaults.removeObject(forKey: Keys.name)
+                self.userDefaults.removeObject(forKey: Keys.role)
+                self.userDefaults.removeObject(forKey: Keys.bio)
+
+                observer.onNext(try self.readProfile())
+                observer.onCompleted()
+            } catch {
+                observer.onError(Self.mapStorageError(error))
+            }
             return Disposables.create()
         }
     }
 
-    private func readProfile() -> UserProfileModel {
+    private func readProfile() throws -> UserProfileModel {
         let defaults = UserProfileModel.defaultProfile
         let savedName = userDefaults.string(forKey: Keys.name)
         let savedRole = userDefaults.string(forKey: Keys.role)
@@ -94,7 +110,7 @@ nonisolated final class UserDefaultsProfileLocalDataSource: ProfileLocalDataSour
             name: nonEmptyOrDefault(savedName, fallback: defaults.name),
             role: nonEmptyOrDefault(savedRole, fallback: defaults.role),
             bio: savedBio ?? defaults.bio,
-            customAvatarData: loadAvatarData()
+            customAvatarData: try loadAvatarData()
         )
     }
 
@@ -104,27 +120,39 @@ nonisolated final class UserDefaultsProfileLocalDataSource: ProfileLocalDataSour
         return trimmed.isEmpty ? fallback : trimmed
     }
 
-    private func loadAvatarData() -> Data? {
+    private func loadAvatarData() throws -> Data? {
         guard let avatarFileURL, fileManager.fileExists(atPath: avatarFileURL.path) else {
             return nil
         }
-        return try? Data(contentsOf: avatarFileURL)
+        return try Data(contentsOf: avatarFileURL)
     }
 
-    private func saveAvatarData(_ data: Data?) {
-        guard let avatarFileURL else { return }
+    private func saveAvatarData(_ data: Data?) throws {
+        guard let avatarFileURL else {
+            if data != nil {
+                throw DomainError.storageFailed("Lokasi penyimpanan foto profil tidak tersedia.")
+            }
+            return
+        }
 
         guard let data else {
             if fileManager.fileExists(atPath: avatarFileURL.path) {
-                try? fileManager.removeItem(at: avatarFileURL)
+                try fileManager.removeItem(at: avatarFileURL)
             }
             return
         }
 
         let directory = avatarFileURL.deletingLastPathComponent()
         if !fileManager.fileExists(atPath: directory.path) {
-            try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         }
-        try? data.write(to: avatarFileURL, options: .atomic)
+        try data.write(to: avatarFileURL, options: .atomic)
+    }
+
+    private static func mapStorageError(_ error: Error) -> DomainError {
+        if let domainError = error as? DomainError {
+            return domainError
+        }
+        return .storageFailed(error.localizedDescription)
     }
 }
