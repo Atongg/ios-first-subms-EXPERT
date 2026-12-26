@@ -6,6 +6,12 @@ nonisolated struct DataModule: Cleanse.Module {
     typealias Scope = Singleton
 
     static func configure(binder: Binder<Singleton>) {
+        configureCoreDependencies(binder: binder)
+        configureDataSources(binder: binder)
+        configureRepositories(binder: binder)
+    }
+
+    private static func configureCoreDependencies(binder: Binder<Singleton>) {
         binder.bind(Session.self)
             .sharedInScope()
             .to(value: Session.default)
@@ -22,6 +28,14 @@ nonisolated struct DataModule: Cleanse.Module {
         binder.bind(FileManager.self)
             .to(value: FileManager.default)
 
+        binder.bind(ImageDataCaching.self)
+            .sharedInScope()
+            .to {
+                MainActor.assumeIsolated { ImageDataCache() }
+            }
+    }
+
+    private static func configureDataSources(binder: Binder<Singleton>) {
         binder.bind(RemoteDataSourceProtocol.self)
             .sharedInScope()
             .to { (session: Session) in
@@ -30,8 +44,10 @@ nonisolated struct DataModule: Cleanse.Module {
 
         binder.bind(ImageRemoteDataSourceProtocol.self)
             .sharedInScope()
-            .to { (session: Session) in
-                MainActor.assumeIsolated { AlamofireImageRemoteDataSource(session: session) }
+            .to { (session: Session, cache: ImageDataCaching) in
+                MainActor.assumeIsolated {
+                    AlamofireImageRemoteDataSource(session: session, cache: cache)
+                }
             }
 
         binder.bind(FavoriteLocalDataSourceProtocol.self)
@@ -50,7 +66,9 @@ nonisolated struct DataModule: Cleanse.Module {
                     )
                 }
             }
+    }
 
+    private static func configureRepositories(binder: Binder<Singleton>) {
         binder.bind(GameRepositoryProtocol.self)
             .sharedInScope()
             .to { (remote: RemoteDataSourceProtocol, local: FavoriteLocalDataSourceProtocol) in

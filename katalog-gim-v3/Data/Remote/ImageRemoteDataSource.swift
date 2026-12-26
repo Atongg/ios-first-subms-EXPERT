@@ -6,7 +6,12 @@ protocol ImageRemoteDataSourceProtocol {
     func fetchImageData(from url: URL) -> Observable<Data?>
 }
 
-nonisolated private final class ImageDataCache: @unchecked Sendable {
+nonisolated protocol ImageDataCaching: Sendable {
+    func data(for url: URL) -> Data?
+    func setData(_ data: Data, for url: URL)
+}
+
+nonisolated final class ImageDataCache: ImageDataCaching, @unchecked Sendable {
     private let cache = NSCache<NSURL, NSData>()
 
     init(countLimit: Int = 150) {
@@ -23,11 +28,15 @@ nonisolated private final class ImageDataCache: @unchecked Sendable {
 }
 
 nonisolated final class AlamofireImageRemoteDataSource: ImageRemoteDataSourceProtocol {
-    private let cache = ImageDataCache()
+    private let cache: ImageDataCaching
     private let session: Session
 
-    init(session: Session) {
+    init(
+        session: Session,
+        cache: ImageDataCaching = ImageDataCache()
+    ) {
         self.session = session
+        self.cache = cache
     }
 
     func fetchImageData(from url: URL) -> Observable<Data?> {
