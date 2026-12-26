@@ -21,6 +21,7 @@ final class HomeViewModel {
 
     private var games: [GameModel] = []
     private var currentSearchQuery = ""
+    private var hasLoadedInitialData = false
 
     init(useCase: HomeUseCaseProtocol) {
         self.useCase = useCase
@@ -28,8 +29,8 @@ final class HomeViewModel {
     }
 
     func loadInitialIfNeeded() {
-        guard games.isEmpty else { return }
-        fetchGames(query: nil)
+        guard !hasLoadedInitialData else { return }
+        fetchGames(query: searchText)
     }
 
     func submitSearch() {
@@ -79,6 +80,7 @@ final class HomeViewModel {
         onFinished: (() -> Void)? = nil
     ) {
         let trimmedQuery = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        hasLoadedInitialData = true
         currentSearchQuery = trimmedQuery
 
         if showShimmer {
