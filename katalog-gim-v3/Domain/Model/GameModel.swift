@@ -12,7 +12,7 @@ nonisolated enum DomainError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .missingAPIKey:
-            return "API Key RAWG belum diisi. Silakan masukkan API Key di APIConfig.swift."
+            return "API Key RAWG belum diisi. Silakan tambahkan API Key terlebih dahulu."
         case .invalidURL:
             return "URL permintaan tidak valid."
         case .invalidResponse(let statusCode):
